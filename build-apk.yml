@@ -1,0 +1,35 @@
+name: Gerar APK
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Compilar o Blockbench a partir do código-fonte
+        run: |
+          git clone --depth 1 --branch v5.2.4 https://github.com/JannisX11/blockbench.git bb
+          cd bb
+          ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
+          npm run build-web
+      - name: Montar o app Android
+        run: |
+          mkdir -p app/www
+          rsync -a --exclude node_modules --exclude .git bb/ app/www/
+          cp mobile.js app/www/
+          sed -i 's#</body>#<script src="mobile.js"></script></body>#' app/www/index.html
+          grep -q mobile.js app/www/index.html
+          cd app
+          npm init -y
+          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
+          npx cap init "Modelador BB (não oficial)" io.github.modeladorbb --web-dir www
+          npx cap add android
+          npx cap sync android
+          cd android && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
